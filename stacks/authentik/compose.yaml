@@ -1,6 +1,6 @@
 services:
   authentik-server:
-    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.8.5}
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.0}
     command: server
     restart: unless-stopped
     mem_limit: 1g
@@ -44,7 +44,7 @@ services:
       traefik.http.services.authentik.loadbalancer.server.port: "9000"
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.8.5}
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.0}
     command: worker
     restart: unless-stopped
     mem_limit: 1g

@@ -2,7 +2,7 @@
 
 Compose file: `stacks/papra/compose.yaml`
 
-[Papra](https://papra.app) is a lightweight, self-hosted document management system (DMS) built on Hono. This stack replaces the heavier Paperless-ngx deployment with a lighter alternative.
+[Papra](https://papra.app) is a lightweight, self-hosted document management system (DMS) built on Hono.
 
 ## In Komodo
 

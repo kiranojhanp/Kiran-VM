@@ -1,6 +1,6 @@
 services:
   vikunja:
-    image: vikunja/vikunja:2.1.0
+    image: vikunja/vikunja:2.8.0
     restart: unless-stopped
     mem_limit: 512m
     memswap_limit: 512m

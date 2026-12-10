@@ -92,11 +92,9 @@ postgres_databases_list:
   - authentik
   - mealie
   - vikunja
-  - paperless
   - actual
   - jobops
   - openclaw
-  - penpot
 
 # ── OpenClaw ──────────────────────────────────────────────────────────────────
 openclaw_fqdn: "openclaw.{{ domain }}"
