@@ -50,7 +50,7 @@ The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-
 
 Memos 26.11.3 has built-in audio transcription through an OpenAI-compatible provider. `config/ai.json` is mounted at `/etc/memos/config` and declares the whisper.cpp provider plus the transcription capability. Memos applies it at startup, and the AI setting becomes read-only in the UI ("Managed by configuration").
 
-Leave `transcription.language` empty. Memos only sends the `language` form field when it is non-empty, and an empty value lets either side auto-detect. Setting it to `en` overrides `-l auto` for every request, which is why non-English recordings came back wrong even with a multilingual model.
+Set `transcription.language` to the language you actually speak — `ne` here, for Nepali. An empty value means auto-detect, but whisper's detection is unreliable on short Nepali clips: it guessed English at 41% confidence and returned no text. Forcing `ne` also skips the detection pass, so a 24 s Nepali note transcribes in ~52 s instead of ~69 s. This value applies to every Memos transcription; Open WebUI sends no language and still uses the server's `-l auto`. English notes recorded in Memos will not transcribe correctly while this is `ne` — change it back to empty if English becomes the main use.
 
 Because the provider is declared declaratively, Memos does not call `/v1/models`; that check only runs when a provider is saved through **Settings → AI**. whisper.cpp does not implement `/v1/models`, so edit the config file instead of adding the provider through the UI.
 
