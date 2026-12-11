@@ -53,10 +53,10 @@ services:
     command:
       - |
         set -eu
-        if [ ! -s /models/ggml-large-v3-turbo-q5_0.bin ]; then
-          /app/models/download-ggml-model.sh large-v3-turbo-q5_0 /models
+        if [ ! -s /models/ggml-small-q5_1.bin ]; then
+          /app/models/download-ggml-model.sh small-q5_1 /models
         fi
-        exec whisper-server -m /models/ggml-large-v3-turbo-q5_0.bin \
+        exec whisper-server -m /models/ggml-small-q5_1.bin \
           --host 0.0.0.0 \
           --port 8080 \
           --convert \
