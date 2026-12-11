@@ -5,16 +5,16 @@
       "aiSetting": {
         "providers": [
           {
-            "id": "whisper",
-            "title": "whisper.cpp",
+            "id": "parakeet",
+            "title": "Parakeet",
             "type": "OPENAI_COMPATIBLE",
-            "endpoint": "http://whisper:8080/v1"
+            "endpoint": "http://parakeet:8816/v1"
           }
         ],
         "transcription": {
-          "providerId": "whisper",
-          "model": "whisper-1",
-          "language": "ne",
+          "providerId": "parakeet",
+          "model": "parakeet-tdt-0.6b-v3",
+          "language": "",
           "prompt": ""
         }
       }

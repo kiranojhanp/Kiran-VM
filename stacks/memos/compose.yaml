@@ -40,37 +40,37 @@ services:
       retries: 3
       start_period: 30s
 
-  whisper:
-    image: ghcr.io/ggml-org/whisper.cpp:main-arm64
-    container_name: whisper
+  parakeet:
+    image: ghcr.io/likeablob/parakeet-api:latest
+    container_name: parakeet
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     mem_limit: 2g
     memswap_limit: 2g
     pids_limit: 200
+    cpus: "2.0"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
-        if [ ! -s /models/ggml-nepali-small-q5_1.bin ]; then
-          curl -L --fail --retry 5 --retry-delay 5 \
-            -o /models/ggml-nepali-small-q5_1.bin \
-            https://huggingface.co/Anurag9817/whisper-small-nepali-ggml/resolve/main/ggml-small-nepali-q5_1.bin
+        if [ ! -d /app/models/sherpa/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 ]; then
+          uv run --no-sync parakeet-api download sherpa --out /app/models
         fi
-        exec whisper-server -m /models/ggml-nepali-small-q5_1.bin \
-          --host 0.0.0.0 \
-          --port 8080 \
-          --convert \
-          --inference-path /v1/audio/transcriptions \
-          -l auto \
-          -t 2
+        exec uv run --no-sync parakeet-api serve
+    environment:
+      SERVER__HOST: 0.0.0.0
+      SERVER__PORT: "8816"
+      STT__MODELS_DIR: /app/models
+      STT__SHERPA__MODEL_ID: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+      STT__SHERPA__NUM_THREADS: "2"
+      STT__SHERPA__PROVIDER: cpu
     volumes:
-      - whisper_models:/models
+      - parakeet_models:/app/models
     networks:
       - shared
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8816/health')\""]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -86,4 +86,4 @@ networks:
 
 volumes:
   memos_data:
-  whisper_models:
+  parakeet_models:

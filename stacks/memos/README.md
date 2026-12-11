@@ -2,7 +2,7 @@
 
 Compose file: `stacks/memos/compose.yaml`
 
-[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs Memos against the shared infra Postgres, plus an internal whisper.cpp server for speech-to-text.
+[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs Memos against the shared infra Postgres, plus an internal Parakeet speech-to-text server.
 
 ## In Komodo
 
@@ -35,24 +35,23 @@ Memos stores attachments in the database by default, so the Postgres WAL-G backu
 
 If you switch attachment storage to the local filesystem or S3 in the Memos admin UI, back up that storage separately.
 
-## Whisper (speech-to-text)
+## Speech-to-text (Parakeet)
 
-The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a second service. It is **internal-only** — no Traefik labels, no hostname — and is reachable from other containers on `internal-network` at `http://whisper:8080`.
+The stack also runs [parakeet-api](https://github.com/likeablob/parakeet-api) as a second service. It serves NVIDIA Parakeet TDT 0.6B through sherpa-onnx behind the OpenAI transcription API. It is **internal-only** — no Traefik labels, no hostname — and is reachable from other containers on `internal-network` at `http://parakeet:8816`.
 
-- Image: `ghcr.io/ggml-org/whisper.cpp:main-arm64` (matches the OCI ARM VM)
-- Model: `ggml-nepali-small-q5_1` (182 MB), a Nepali fine-tune of Whisper small (`Dragneel/whisper-small-nepali`, ggml build by `Anurag9817`). Zero-shot Whisper is unusable for Nepali (~95-116% WER even with large-v3); fine-tuning is what fixes it, not model size. On a clean FLEURS Nepali clip the fine-tune reproduces the reference almost exactly, where zero-shot small mangles it. The entrypoint downloads it into the `whisper_models` volume on first start. The 2 GB memory limit covers the model plus inference buffers.
-- Language: `-l auto`, so whisper.cpp detects the spoken language instead of defaulting to English
-- Endpoint: `--inference-path /v1/audio/transcriptions`, so it serves the OpenAI transcription path instead of `/inference`
-- Conversion: `--convert` lets it accept MP3/OGG/M4A as well as WAV
-- Threads: `-t 2`, leaving CPU for the rest of the VM
+- Image: `ghcr.io/likeablob/parakeet-api:latest` (multi-arch, includes `linux/arm64`)
+- Model: `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, 25 European languages with English as the strongest. The entrypoint downloads it into the `parakeet_models` volume on first start.
+- **No Nepali.** Parakeet covers English and 24 other European languages; Nepali recordings will come back wrong or empty. Use a different provider for Nepali.
+- Formats: the image bundles ffmpeg, so MP3/OGG/M4A/WebM are converted to 16 kHz mono before inference. No `--convert` flag needed.
+- Threads: `cpus: "2.0"` and `STT__SHERPA__NUM_THREADS=2`, leaving CPU for the rest of the VM.
 
 ### Memos
 
-Memos 26.11.3 has built-in audio transcription through an OpenAI-compatible provider. `config/ai.json` is mounted at `/etc/memos/config` and declares the whisper.cpp provider plus the transcription capability. Memos applies it at startup, and the AI setting becomes read-only in the UI ("Managed by configuration").
+`config/ai.json` is mounted at `/etc/memos/config` and declares the Parakeet provider plus the transcription capability. Memos applies it at startup, and the AI setting becomes read-only in the UI ("Managed by configuration").
 
-Set `transcription.language` to the language you actually speak — `ne` here, for Nepali. An empty value means auto-detect, but whisper's detection is unreliable on short Nepali clips: it guessed English at 41% confidence and returned no text. Forcing `ne` also skips the detection pass, so a 24 s Nepali note transcribes in ~52 s instead of ~69 s. This value applies to every Memos transcription; Open WebUI sends no language and still uses the server's `-l auto`. English notes recorded in Memos will not transcribe correctly while this is `ne` — change it back to empty if English becomes the main use.
+`transcription.language` is empty. Parakeet detects the language itself and only uses the field as a fallback, so there is nothing to pin. The configured `model` is ignored by parakeet-api, which serves a single model.
 
-Because the provider is declared declaratively, Memos does not call `/v1/models`; that check only runs when a provider is saved through **Settings → AI**. whisper.cpp does not implement `/v1/models`, so edit the config file instead of adding the provider through the UI.
+Unlike whisper.cpp, parakeet-api implements `/v1/models`, so the provider check that runs when saving through **Settings → AI** also succeeds.
 
 Transcription is an editor action on an existing audio attachment; it is not automatic on upload. The transcript is inserted into the draft for review.
 
@@ -62,22 +61,22 @@ Transcription is an editor action on an existing audio attachment; it is not aut
 
 ```
 AUDIO_STT_ENGINE=openai
-AUDIO_STT_OPENAI_API_BASE_URL=http://whisper:8080/v1
-AUDIO_STT_OPENAI_API_KEY=whisper   # ignored by whisper.cpp
-AUDIO_STT_MODEL=whisper-1          # ignored by whisper.cpp
+AUDIO_STT_OPENAI_API_BASE_URL=http://parakeet:8816/v1
+AUDIO_STT_OPENAI_API_KEY=parakeet   # unused unless SERVER__API_KEY is set
+AUDIO_STT_MODEL=parakeet-tdt-0.6b-v3
 ```
 
-Open WebUI appends `/audio/transcriptions`, so it calls `http://whisper:8080/v1/audio/transcriptions`.
+Open WebUI appends `/audio/transcriptions`, so it calls `http://parakeet:8816/v1/audio/transcriptions`.
 
 ### Direct request
 
 ```bash
-curl http://whisper:8080/v1/audio/transcriptions \
+curl http://parakeet:8816/v1/audio/transcriptions \
   -F file=@voice-memo.m4a \
   -F response_format=json
 ```
 
-The default response is `{"text": "..."}`. Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To change models, edit the `-m` path and the `download-ggml-model.sh` argument in `compose.yaml` (for example `small` or `large-v3-turbo-q5_0`); the filename must match the model name. Quantized variants (`-q5_0`, `-q8_0`) trade a little accuracy for much less memory.
+The default response is `{"text": "..."}`. Do not publish this service directly: there is no authentication unless `SERVER__API_KEY` is set. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To change the model, set `STT__SHERPA__MODEL_ID` in `compose.yaml` and delete the model directory in the `parakeet_models` volume so the entrypoint downloads the new one.
 
 ## SSO (optional)
 
