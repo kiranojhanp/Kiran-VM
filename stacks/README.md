@@ -4,7 +4,7 @@ This directory contains app stacks deployed from Komodo.
 
 ## What to do in Komodo
 
-Use the same flow for every stack (`actual`, `audiobookshelf`, `authentik`, `garage`, `wealthfolio`, `jobops`, `koito`, `mealie`, `openwebui`, `papra`, `uptime-kuma`, `vikunja`, `vaultwarden`, `wallos`):
+Use the same flow for every stack (`actual`, `audiobookshelf`, `authentik`, `garage`, `wealthfolio`, `jobops`, `koito`, `mealie`, `openwebui`, `papra`, `uptime-kuma`, `vaultwarden`, `wallos`):
 
 1. Create the stack in Komodo (or open the existing one).
 2. Set run directory to `stacks/<stack-name>`.
@@ -62,11 +62,10 @@ When adding a new stack that needs PostgreSQL, see [DATABASE.md](DATABASE.md) fo
 - [Mealie](mealie/README.md)
 - [Media Stack](media-stack/README.md) (AIOMetadata + Poster Cache + Live Sports + ARVIO)
 - [Media Server](media-server/README.md) (Plex + Sonarr + Radarr + Decypharr)
-- [Memos](memos/README.md)
+- [Memos](memos/README.md) (Memos + Parakeet + Node-RED + Vikunja)
 - [Open WebUI](openwebui/README.md)
 - [Papra](papra/README.md)
 - [Uptime Kuma](uptime-kuma/README.md)
-- [Vikunja](vikunja/README.md)
 - [Vaultwarden](vaultwarden/README.md)
 - [Wallos](wallos/README.md)
 

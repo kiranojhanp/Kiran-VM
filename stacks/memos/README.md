@@ -2,7 +2,7 @@
 
 Compose file: `stacks/memos/compose.yaml`
 
-[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs Memos against the shared infra Postgres, plus an internal Parakeet speech-to-text server.
+[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs Memos against the shared infra Postgres, plus Parakeet speech-to-text, a Node-RED automation flow, and Vikunja for tasks.
 
 ## In Komodo
 
@@ -22,6 +22,30 @@ Compose file: `stacks/memos/compose.yaml`
 - `SHARED_DOCKER_NETWORK` (optional): shared proxy network. Default: `internal-network`.
 - `SHARED_INFRA_NETWORK` (optional): shared infra network for Postgres. Default: `infra_net`.
 - `TZ` (optional): timezone. Default: `UTC`.
+
+Node-RED:
+
+- `NODERED_HOST` (optional): public hostname. Default: `nodered.fewa.app`.
+- `NODERED_ADMIN_USER` (optional): editor username. Default: `admin`.
+- `NODERED_ADMIN_PASSWORD` (required): editor password.
+- `NODERED_CREDENTIAL_SECRET` (required): key used to encrypt stored Node-RED credentials. Changing it invalidates anything saved in the editor.
+- `MEMOS_WEBHOOK_SECRET` (required for the flow): `whsec_...` signing secret of the Memos webhook.
+- `MEMOS_API_TOKEN` (optional): Memos API token, used only when a webhook payload has no memo content.
+- `VIKUNJA_API_TOKEN` (required for the flow): Vikunja API token with project and task permissions.
+- `VIKUNJA_PROJECT_NAME` (optional): project to find or create. Default: `Memos`.
+- `VIKUNJA_PROJECT_ID` (optional): pin a project id instead of looking it up.
+
+Vikunja:
+
+- `VIKUNJA_HOST` (optional): public hostname. Default: `vikunja.fewa.app`.
+- `VIKUNJA_JWT_SECRET` (required): strong random secret for JWT.
+- `VIKUNJA_DB_NAME` (required): database name. Use `vikunja`.
+- `VIKUNJA_DB_USER` (required): database user. Use `vikunja`.
+- `VIKUNJA_DB_PASSWORD` (required): database password.
+- `VIKUNJA_AUTH_OPENID_AUTHURL` (optional): Authentik provider URL.
+- `VIKUNJA_AUTH_OPENID_CLIENTID` (optional): Authentik client id.
+- `VIKUNJA_AUTH_OPENID_CLIENTSECRET` (optional): Authentik client secret.
+- `VIKUNJA_AUTH_LOCAL_ENABLED` (optional): `true` to keep local login. Default: `true`.
 
 ## Database
 
@@ -77,6 +101,35 @@ curl http://parakeet:8816/v1/audio/transcriptions \
 ```
 
 The default response is `{"text": "..."}`. Do not publish this service directly: there is no authentication unless `SERVER__API_KEY` is set. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To change the model, set `STT__SHERPA__MODEL_ID` in `compose.yaml` and delete the model directory in the `parakeet_models` volume so the entrypoint downloads the new one.
+
+## Automation (Node-RED)
+
+Node-RED runs at `https://<NODERED_HOST>` and is the automation layer between Memos and Vikunja. The editor is protected by `NODERED_ADMIN_USER` / `NODERED_ADMIN_PASSWORD`; the HTTP-in endpoints are deliberately unauthenticated so Memos can deliver to them, and the container is only on `internal-network`.
+
+The committed flow (`nodered/flows.json`) does this:
+
+1. accepts `POST /memos-webhook` and verifies the Standard Webhooks HMAC signature (`webhook-id`.`webhook-timestamp`.`raw-body`, SHA-256), rejecting stale timestamps and replayed `webhook-id`s;
+2. ignores anything that is not `memos.memo.created` / `memos.memo.updated` or whose content does not contain `#task`;
+3. reads `TODO:` lines from the memo — from the webhook payload, or via `GET /api/v1/memos/<uid>` when the payload has no content;
+4. finds or creates a Vikunja project named by `VIKUNJA_PROJECT_NAME` and caches its id in file-backed flow context;
+5. creates one task per **new** `TODO:` line with a link to the memo, then records the line in `processedTodos` so edits, redeliveries, and retries never duplicate.
+
+Memos rejects private webhook targets by default, so the Memos service sets `MEMOS_WEBHOOK_PRIVATE_NETWORK_ALLOWLIST=nodered`.
+
+Setup after the first deploy:
+
+1. Memos → Settings → Webhooks: add `http://nodered:1880/memos-webhook`, copy the `whsec_...` secret.
+2. Set `MEMOS_WEBHOOK_SECRET` in the stack Environment and redeploy.
+3. Vikunja → Settings → API Tokens: create a token with project and task permissions; set `VIKUNJA_API_TOKEN`.
+4. Optional: create a Memos API token (Settings → API Access) and set `MEMOS_API_TOKEN`, used only when a webhook arrives without memo content.
+
+The committed flow is seeded into the `nodered_data` volume on first start. Edits made in the editor are stored in that volume, not in git; export the flow and commit it if you want the change versioned. To reset to the committed flow, remove the `memos_nodered_data` volume and redeploy.
+
+## Tasks (Vikunja)
+
+Vikunja is part of this stack now. It uses the shared Postgres and stores attachments in the pinned `vikunja_vikunja_files` volume, so data from the previous standalone stack is reused. It is exposed at `https://<VIKUNJA_HOST>`.
+
+For Authentik SSO, the redirect URI is `https://<VIKUNJA_HOST>/auth/openid/authentik`.
 
 ## SSO (optional)
 

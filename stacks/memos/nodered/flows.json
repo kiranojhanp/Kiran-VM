@@ -1,0 +1,363 @@
+[
+  {
+    "id": "f1a2b3c4d5e60001",
+    "type": "tab",
+    "label": "Memos to Vikunja",
+    "disabled": false,
+    "info": "Receives signed Memos webhooks, finds TODO: lines in memos tagged #task, and creates one Vikunja task per line in a project named Memos."
+  },
+  {
+    "id": "f1a2b3c4d5e60002",
+    "type": "http in",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Memos webhook",
+    "url": "/memos-webhook",
+    "method": "post",
+    "upload": false,
+    "skipBodyParsing": true,
+    "swaggerDoc": "",
+    "x": 120,
+    "y": 140,
+    "wires": [
+      [
+        "f1a2b3c4d5e60003"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60003",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Verify signature and filter",
+    "func": "const crypto = require(\"crypto\");\n\nfunction env(name, fallback) {\n    const v = process.env[name];\n    return v === undefined || v === \"\" ? fallback : v;\n}\nfunction respond(status, payload) {\n    msg.statusCode = status;\n    msg.headers = { \"content-type\": \"application/json\" };\n    msg.payload = payload;\n    return [msg, null];\n}\nfunction ignore() {\n    msg.statusCode = 204;\n    msg.headers = {};\n    msg.payload = \"\";\n    return [msg, null];\n}\n\nconst body = Buffer.isBuffer(msg.payload) ? msg.payload : Buffer.from(msg.payload || \"\", \"utf8\");\nconst secretRaw = env(\"MEMOS_WEBHOOK_SECRET\", \"\");\nif (!secretRaw) return respond(500, { error: \"MEMOS_WEBHOOK_SECRET is not set\" });\n\nconst id = msg.req.headers[\"webhook-id\"] || \"\";\nconst ts = String(msg.req.headers[\"webhook-timestamp\"] || \"\");\nconst sigHeader = String(msg.req.headers[\"webhook-signature\"] || \"\");\nif (!id || !ts || !sigHeader) return respond(400, { error: \"missing webhook headers\" });\nif (!/^\\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) {\n    return respond(401, { error: \"webhook timestamp outside tolerance\" });\n}\n\nconst key = Buffer.from(secretRaw.replace(/^whsec_/, \"\"), \"base64\");\nconst signed = Buffer.concat([Buffer.from(id + \".\" + ts + \".\", \"utf8\"), body]);\nconst expected = crypto.createHmac(\"sha256\", key).update(signed).digest();\nconst candidates = sigHeader.split(\" \").map(function (s) {\n    const m = /^v1,(.+)$/.exec(s.trim());\n    return m ? Buffer.from(m[1], \"base64\") : null;\n}).filter(Boolean);\nconst ok = candidates.some(function (sig) {\n    return sig.length === expected.length && crypto.timingSafeEqual(sig, expected);\n});\nif (!ok) return respond(401, { error: \"invalid webhook signature\" });\n\nconst seen = flow.get(\"seenWebhookIds\") || {};\nconst now = Date.now();\nObject.keys(seen).forEach(function (k) {\n    if (now - Number(seen[k]) > 24 * 60 * 60 * 1000) delete seen[k];\n});\nif (seen[id]) return ignore();\nseen[id] = now;\nflow.set(\"seenWebhookIds\", seen);\n\nlet payload;\ntry {\n    payload = JSON.parse(body.toString(\"utf8\"));\n} catch (err) {\n    return respond(400, { error: \"invalid JSON body\" });\n}\n\nconst type = payload.activityType || \"\";\nif (type !== \"memos.memo.created\" && type !== \"memos.memo.updated\") return ignore();\n\nconst memo = payload.memo || {};\nconst content = memo.content || \"\";\nif (!/(^|\\s)#task(\\s|$)/.test(content)) return ignore();\n\nmsg.memo = memo;\nmsg.webhook = { id: id, activityType: type };\nmsg.statusCode = 204;\nmsg.headers = {};\nmsg.payload = \"\";\nreturn [null, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 120,
+    "wires": [
+      [
+        "f1a2b3c4d5e60004"
+      ],
+      [
+        "f1a2b3c4d5e60004",
+        "f1a2b3c4d5e60005"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60004",
+    "type": "http response",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Respond",
+    "statusCode": "",
+    "headers": {},
+    "x": 760,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "f1a2b3c4d5e60005",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Use payload content or fetch memo",
+    "func": "const memo = msg.memo || {};\nif (memo.content && memo.content.trim()) {\n    msg.memoContent = memo.content;\n    return [msg, null];\n}\nconst uid = String(memo.name || \"\").split(\"/\").pop();\nif (!uid) {\n    node.warn(\"Webhook memo has no name; skipping\");\n    return [null, null];\n}\nmsg.memoUid = uid;\nmsg.url = (process.env.MEMOS_BASE_URL || \"http://memos:5230\") + \"/api/v1/memos/\" + encodeURIComponent(uid);\nmsg.method = \"GET\";\nmsg.headers = {\n    authorization: \"Bearer \" + (process.env.MEMOS_API_TOKEN || \"\"),\n    accept: \"application/json\"\n};\nreturn [null, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 660,
+    "y": 180,
+    "wires": [
+      [
+        "f1a2b3c4d5e60008"
+      ],
+      [
+        "f1a2b3c4d5e60006"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60006",
+    "type": "http request",
+    "z": "f1a2b3c4d5e60001",
+    "name": "GET memo",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 820,
+    "y": 280,
+    "wires": [
+      [
+        "f1a2b3c4d5e60007"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60007",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Read memo response",
+    "func": "const memo = msg.payload || {};\nmsg.memoContent = memo.content || \"\";\nmsg.memoUid = msg.memoUid || String(memo.name || \"\").split(\"/\").pop();\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1000,
+    "y": 280,
+    "wires": [
+      [
+        "f1a2b3c4d5e60008"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60008",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Extract new TODO lines",
+    "func": "const content = msg.memoContent || \"\";\nconst memo = msg.memo || {};\nconst uid = msg.memoUid || String(memo.name || \"\").split(\"/\").pop();\nconst titles = [];\nconst re = /^[ \\t]*TODO:[ \\t]*(.+?)[ \\t]*$/gim;\nlet m;\nwhile ((m = re.exec(content)) !== null) {\n    const t = m[1].replace(/\\s+/g, \" \").trim();\n    if (t && titles.indexOf(t) === -1) titles.push(t);\n}\nif (!titles.length) return null;\nconst processed = flow.get(\"processedTodos\") || {};\nconst done = processed[uid] || [];\nconst fresh = titles.filter(function (t) { return done.indexOf(t) === -1; });\nif (!fresh.length) return null;\nmsg.todos = fresh;\nmsg.memoUid = uid;\nmsg.memoUrl = (process.env.MEMOS_PUBLIC_URL || \"https://memos.fewa.app\") + \"/memos/\" + encodeURIComponent(uid);\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 440,
+    "wires": [
+      [
+        "f1a2b3c4d5e60009"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60009",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Resolve Vikunja project",
+    "func": "if (process.env.VIKUNJA_PROJECT_ID) {\n    msg.vikunjaProjectId = process.env.VIKUNJA_PROJECT_ID;\n    return [msg, null];\n}\nif (flow.get(\"vikunjaProjectId\")) {\n    msg.vikunjaProjectId = flow.get(\"vikunjaProjectId\");\n    return [msg, null];\n}\nconst name = process.env.VIKUNJA_PROJECT_NAME || \"Memos\";\nmsg.projectName = name;\nmsg.url = (process.env.VIKUNJA_BASE_URL || \"http://vikunja:3456\") + \"/api/v2/projects?q=\" + encodeURIComponent(name) + \"&per_page=100\";\nmsg.method = \"GET\";\nmsg.headers = {\n    authorization: \"Bearer \" + (process.env.VIKUNJA_API_TOKEN || \"\"),\n    accept: \"application/json\"\n};\nreturn [null, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 620,
+    "y": 440,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000e"
+      ],
+      [
+        "f1a2b3c4d5e6000a"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000a",
+    "type": "http request",
+    "z": "f1a2b3c4d5e60001",
+    "name": "GET projects",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 780,
+    "y": 520,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000b"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000b",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Pick or create project",
+    "func": "const name = msg.projectName || process.env.VIKUNJA_PROJECT_NAME || \"Memos\";\nconst items = (msg.payload && msg.payload.items) || [];\nconst found = items.find(function (p) {\n    return String(p.title || \"\").toLowerCase() === name.toLowerCase();\n});\nif (found) {\n    flow.set(\"vikunjaProjectId\", found.id);\n    msg.vikunjaProjectId = found.id;\n    return [null, msg];\n}\nmsg.url = (process.env.VIKUNJA_BASE_URL || \"http://vikunja:3456\") + \"/api/v2/projects\";\nmsg.method = \"POST\";\nmsg.headers = {\n    authorization: \"Bearer \" + (process.env.VIKUNJA_API_TOKEN || \"\"),\n    \"content-type\": \"application/json\",\n    accept: \"application/json\"\n};\nmsg.payload = { title: name };\nreturn [msg, null];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 960,
+    "y": 520,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000c"
+      ],
+      [
+        "f1a2b3c4d5e6000e"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000c",
+    "type": "http request",
+    "z": "f1a2b3c4d5e60001",
+    "name": "POST project",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1120,
+    "y": 600,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000d"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000d",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Cache project id",
+    "func": "const p = msg.payload || {};\nif (msg.statusCode >= 200 && msg.statusCode < 300 && p.id) {\n    flow.set(\"vikunjaProjectId\", p.id);\n    msg.vikunjaProjectId = p.id;\n    return msg;\n}\nnode.warn(\"Vikunja project create failed: HTTP \" + msg.statusCode + \" \" + JSON.stringify(p));\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1300,
+    "y": 600,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000e"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000e",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Split TODO lines",
+    "func": "msg.payload = msg.todos;\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 860,
+    "y": 720,
+    "wires": [
+      [
+        "f1a2b3c4d5e6000f"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e6000f",
+    "type": "split",
+    "z": "f1a2b3c4d5e60001",
+    "name": "One message per TODO",
+    "splt": "\n",
+    "spltType": "str",
+    "arraySplt": 1,
+    "arraySpltType": "len",
+    "stream": false,
+    "addname": "",
+    "property": "payload",
+    "x": 1080,
+    "y": 720,
+    "wires": [
+      [
+        "f1a2b3c4d5e60100"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60100",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Build Vikunja task",
+    "func": "const title = String(msg.payload || \"\").trim();\nif (!title) return null;\nmsg.taskTitle = title;\nmsg.url = (process.env.VIKUNJA_BASE_URL || \"http://vikunja:3456\") + \"/api/v2/projects/\" + encodeURIComponent(msg.vikunjaProjectId) + \"/tasks\";\nmsg.method = \"POST\";\nmsg.headers = {\n    authorization: \"Bearer \" + (process.env.VIKUNJA_API_TOKEN || \"\"),\n    \"content-type\": \"application/json\",\n    accept: \"application/json\"\n};\nmsg.payload = {\n    title: title,\n    description: \"From Memos: \" + msg.memoUrl\n};\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1260,
+    "y": 720,
+    "wires": [
+      [
+        "f1a2b3c4d5e60101"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60101",
+    "type": "http request",
+    "z": "f1a2b3c4d5e60001",
+    "name": "POST task",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1420,
+    "y": 720,
+    "wires": [
+      [
+        "f1a2b3c4d5e60102"
+      ]
+    ]
+  },
+  {
+    "id": "f1a2b3c4d5e60102",
+    "type": "function",
+    "z": "f1a2b3c4d5e60001",
+    "name": "Mark TODO processed",
+    "func": "if (msg.statusCode >= 200 && msg.statusCode < 300) {\n    const processed = flow.get(\"processedTodos\") || {};\n    const uid = msg.memoUid || \"\";\n    const arr = processed[uid] || [];\n    if (msg.taskTitle && arr.indexOf(msg.taskTitle) === -1) arr.push(msg.taskTitle);\n    processed[uid] = arr;\n    flow.set(\"processedTodos\", processed);\n    node.log(\"Created Vikunja task: \" + msg.taskTitle);\n} else {\n    node.warn(\"Vikunja task create failed for \\\"\" + msg.taskTitle + \"\\\": HTTP \" + msg.statusCode + \" \" + JSON.stringify(msg.payload));\n}\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1600,
+    "y": 720,
+    "wires": []
+  }
+]
