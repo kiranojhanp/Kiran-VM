@@ -77,30 +77,6 @@ services:
       retries: 3
       start_period: 600s
 
-  nodered-init:
-    image: nodered/node-red:4.1
-    container_name: nodered-init
-    restart: "no"
-    user: "0:0"
-    network_mode: "none"
-    healthcheck:
-      disable: true
-    security_opt:
-      - no-new-privileges:true
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        if [ ! -f /data/.memos-seeded ]; then
-          cp /seed/flows.json /data/flows.json
-          chown 1000:1000 /data/flows.json
-          touch /data/.memos-seeded
-          chown 1000:1000 /data/.memos-seeded
-        fi
-    volumes:
-      - nodered_data:/data
-      - ./nodered/flows.json:/seed/flows.json:ro
-
   nodered:
     image: nodered/node-red:4.1
     container_name: nodered
@@ -111,6 +87,15 @@ services:
     memswap_limit: 512m
     pids_limit: 200
     cpus: "2.0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        if [ ! -f /data/.memos-seeded ]; then
+          cp /seed/flows.json /data/flows.json
+          touch /data/.memos-seeded
+        fi
+        exec ./entrypoint.sh
     environment:
       TZ: ${TZ:-UTC}
       NODERED_ADMIN_USER: ${NODERED_ADMIN_USER:-admin}
@@ -127,11 +112,9 @@ services:
     volumes:
       - nodered_data:/data
       - ./nodered/settings.js:/data/settings.js:ro
+      - ./nodered/flows.json:/seed/flows.json:ro
     networks:
       - shared
-    depends_on:
-      nodered-init:
-        condition: service_completed_successfully
     labels:
       traefik.enable: "true"
       traefik.docker.network: ${SHARED_DOCKER_NETWORK:-internal-network}
