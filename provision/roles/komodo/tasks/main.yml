@@ -45,4 +45,4 @@
     env_files:
       - .env
     state: present
-    pull: missing
+    pull: always
