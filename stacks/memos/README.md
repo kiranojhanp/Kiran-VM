@@ -112,7 +112,8 @@ The committed flow (`nodered/flows.json`) does this:
 2. ignores anything that is not `memos.memo.created` / `memos.memo.updated` or whose content does not contain `#task`;
 3. reads `TODO:` lines from the memo — from the webhook payload, or via `GET /api/v1/memos/<uid>` when the payload has no content;
 4. finds or creates a Vikunja project named by `VIKUNJA_PROJECT_NAME` and caches its id in file-backed flow context;
-5. creates one task per **new** `TODO:` line with a link to the memo, then records the line in `processedTodos` so edits, redeliveries, and retries never duplicate.
+5. creates one task per **new** `TODO:` line with a link to the memo, records it in `processedTodos`, and stores the Vikunja task id in `createdTasks`;
+6. deletes the matching Vikunja task when a `TODO:` line is removed from the memo, and deletes all of them when the memo itself is deleted.
 
 Memos rejects private webhook targets by default, so the Memos service sets `MEMOS_WEBHOOK_PRIVATE_NETWORK_ALLOWLIST=nodered`.
 
@@ -120,8 +121,10 @@ Setup after the first deploy:
 
 1. Memos → Settings → Webhooks: add `http://nodered:1880/memos-webhook`, copy the `whsec_...` secret.
 2. Set `MEMOS_WEBHOOK_SECRET` in the stack Environment and redeploy.
-3. Vikunja → Settings → API Tokens: create a token with project and task permissions; set `VIKUNJA_API_TOKEN`.
+3. Vikunja → Settings → API Tokens: create a token with **Projects → Read all**, **Projects → Create**, **Tasks → Create**, and **Tasks → Delete**; set `VIKUNJA_API_TOKEN`.
 4. Optional: create a Memos API token (Settings → API Access) and set `MEMOS_API_TOKEN`, used only when a webhook arrives without memo content.
+
+Tasks created before this delete support have no stored Vikunja id, so they will not be removed automatically; delete those once by hand (or recreate them) after upgrading the token and flow.
 
 The committed flow is seeded into the `nodered_data` volume on first start. Edits made in the editor are stored in that volume, not in git; export the flow and commit it if you want the change versioned. To reset to the committed flow, remove the `memos_nodered_data` volume and redeploy.
 
