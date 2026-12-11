@@ -35,6 +35,27 @@ Memos stores attachments in the database by default, so the Postgres WAL-G backu
 
 If you switch attachment storage to the local filesystem or S3 in the Memos admin UI, back up that storage separately.
 
+## Whisper (speech-to-text)
+
+The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a second service. It is **internal-only** — no Traefik labels, no hostname — and is reachable from other containers on `internal-network` at `http://whisper:8080`.
+
+- Image: `ghcr.io/ggml-org/whisper.cpp:main-arm64` (matches the OCI ARM VM)
+- Model: `base.en` (English, bundled in the image)
+- Conversion: `--convert` lets it accept MP3/OGG/M4A as well as WAV
+- Threads: `-t 2`, leaving CPU for the rest of the VM
+
+Example request from another container:
+
+```bash
+curl http://whisper:8080/inference \
+  -F file=@voice-memo.m4a \
+  -F response_format=json
+```
+
+Memos has no built-in transcription integration; this is a standalone transcription API. To transcribe a Memos attachment you need a script or app that fetches the file and posts it to `/inference`.
+
+Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To serve a multilingual model, mount a model file into the container and point `-m` at it.
+
 ## SSO (optional)
 
 Memos supports OAuth2/OIDC providers, configured in the admin UI under identity providers. Use `https://<MEMOS_HOST>/auth/callback` as the redirect URI. `MEMOS_INSTANCE_URL` is set from `MEMOS_HOST`, which Memos 26.11.3+ requires for SSO callbacks.
