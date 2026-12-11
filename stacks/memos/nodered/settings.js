@@ -11,6 +11,9 @@ module.exports = {
     flowFile: "flows.json",
     credentialSecret: process.env.NODERED_CREDENTIAL_SECRET || false,
     functionExternalModules: true,
+    functionGlobalContext: {
+        crypto: require("crypto")
+    },
     contextStorage: {
         default: { module: "localfilesystem" }
     },

@@ -82,6 +82,7 @@ services:
     container_name: nodered-init
     restart: "no"
     user: "0:0"
+    network_mode: "none"
     security_opt:
       - no-new-privileges:true
     entrypoint: ["/bin/sh", "-c"]
