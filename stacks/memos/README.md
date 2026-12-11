@@ -2,7 +2,7 @@
 
 Compose file: `stacks/memos/compose.yaml`
 
-[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs the single Memos container against the shared infra Postgres.
+[Memos](https://usememos.com) is a lightweight, self-hosted notes and memo service. This stack runs Memos against the shared infra Postgres, plus an internal whisper.cpp server for speech-to-text.
 
 ## In Komodo
 
@@ -41,20 +41,40 @@ The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-
 
 - Image: `ghcr.io/ggml-org/whisper.cpp:main-arm64` (matches the OCI ARM VM)
 - Model: `base.en` (English, bundled in the image)
+- Endpoint: `--inference-path /v1/audio/transcriptions`, so it serves the OpenAI transcription path instead of `/inference`
 - Conversion: `--convert` lets it accept MP3/OGG/M4A as well as WAV
 - Threads: `-t 2`, leaving CPU for the rest of the VM
 
-Example request from another container:
+### Memos
+
+Memos 26.11.3 has built-in audio transcription through an OpenAI-compatible provider. `config/ai.json` is mounted at `/etc/memos/config` and declares the whisper.cpp provider plus the transcription capability. Memos applies it at startup, and the AI setting becomes read-only in the UI ("Managed by configuration").
+
+Because the provider is declared declaratively, Memos does not call `/v1/models`; that check only runs when a provider is saved through **Settings → AI**. whisper.cpp does not implement `/v1/models`, so edit the config file instead of adding the provider through the UI.
+
+Transcription is an editor action on an existing audio attachment; it is not automatic on upload. The transcript is inserted into the draft for review.
+
+### Open WebUI
+
+`stacks/openwebui/compose.yaml` points the STT engine at the same endpoint:
+
+```
+AUDIO_STT_ENGINE=openai
+AUDIO_STT_OPENAI_API_BASE_URL=http://whisper:8080/v1
+AUDIO_STT_OPENAI_API_KEY=whisper   # ignored by whisper.cpp
+AUDIO_STT_MODEL=whisper-1          # ignored by whisper.cpp
+```
+
+Open WebUI appends `/audio/transcriptions`, so it calls `http://whisper:8080/v1/audio/transcriptions`.
+
+### Direct request
 
 ```bash
-curl http://whisper:8080/inference \
+curl http://whisper:8080/v1/audio/transcriptions \
   -F file=@voice-memo.m4a \
   -F response_format=json
 ```
 
-Memos has no built-in transcription integration; this is a standalone transcription API. To transcribe a Memos attachment you need a script or app that fetches the file and posts it to `/inference`.
-
-Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To serve a multilingual model, mount a model file into the container and point `-m` at it.
+The default response is `{"text": "..."}`. Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To serve a multilingual model, mount a model file into the container and point `-m` at it.
 
 ## SSO (optional)
 

@@ -21,6 +21,7 @@ services:
       MEMOS_DSN: postgres://${MEMOS_DB_USER:-memos}:${MEMOS_DB_PASSWORD}@${SHARED_POSTGRES_HOST:-postgres}:${SHARED_POSTGRES_PORT:-5432}/${MEMOS_DB_NAME:-memos}?sslmode=disable
     volumes:
       - memos_data:/var/opt/memos
+      - ./config:/etc/memos/config:ro
     networks:
       - shared
       - infra
@@ -57,6 +58,8 @@ services:
       - "--port"
       - "8080"
       - "--convert"
+      - "--inference-path"
+      - "/v1/audio/transcriptions"
       - "-t"
       - "2"
     networks:

@@ -35,6 +35,12 @@ services:
       ENABLE_OAUTH_SIGNUP: "true"
       ENABLE_LOGIN_FORM: "false"
       OAUTH_MERGE_ACCOUNTS_BY_EMAIL: "true"
+      # --- Speech-to-text via whisper.cpp (Memos stack) ---
+      AUDIO_STT_ENGINE: "openai"
+      AUDIO_STT_OPENAI_API_BASE_URL: "http://whisper:8080/v1"
+      AUDIO_STT_OPENAI_API_KEY: "whisper"
+      AUDIO_STT_OPENAI_API_REQUEST_FORMAT: "multipart"
+      AUDIO_STT_MODEL: "whisper-1"
       # --- Native Web Search Integration ---
       ENABLE_WEB_SEARCH: "true"
       WEB_SEARCH_ENGINE: "searxng"

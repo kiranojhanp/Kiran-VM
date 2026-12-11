@@ -1,0 +1,23 @@
+{
+  "instanceSettings": [
+    {
+      "name": "instance/settings/AI",
+      "aiSetting": {
+        "providers": [
+          {
+            "id": "whisper",
+            "title": "whisper.cpp",
+            "type": "OPENAI_COMPATIBLE",
+            "endpoint": "http://whisper:8080/v1"
+          }
+        ],
+        "transcription": {
+          "providerId": "whisper",
+          "model": "whisper-1",
+          "language": "en",
+          "prompt": ""
+        }
+      }
+    }
+  ]
+}
