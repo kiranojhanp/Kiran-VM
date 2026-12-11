@@ -53,10 +53,12 @@ services:
     command:
       - |
         set -eu
-        if [ ! -s /models/ggml-small-q5_1.bin ]; then
-          /app/models/download-ggml-model.sh small-q5_1 /models
+        if [ ! -s /models/ggml-nepali-small-q5_1.bin ]; then
+          curl -L --fail --retry 5 --retry-delay 5 \
+            -o /models/ggml-nepali-small-q5_1.bin \
+            https://huggingface.co/Anurag9817/whisper-small-nepali-ggml/resolve/main/ggml-small-nepali-q5_1.bin
         fi
-        exec whisper-server -m /models/ggml-small-q5_1.bin \
+        exec whisper-server -m /models/ggml-nepali-small-q5_1.bin \
           --host 0.0.0.0 \
           --port 8080 \
           --convert \

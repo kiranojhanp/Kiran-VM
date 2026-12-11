@@ -40,7 +40,7 @@ If you switch attachment storage to the local filesystem or S3 in the Memos admi
 The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a second service. It is **internal-only** — no Traefik labels, no hostname — and is reachable from other containers on `internal-network` at `http://whisper:8080`.
 
 - Image: `ghcr.io/ggml-org/whisper.cpp:main-arm64` (matches the OCI ARM VM)
-- Model: `small-q5_1`, multilingual (181 MB quantized). The image only bundles `base.en`, so the entrypoint downloads `ggml-small-q5_1.bin` into the `whisper_models` volume on first start and reuses it afterwards. The 2 GB memory limit covers the model plus inference buffers. Measured on the VM with 2 threads: a 24 s Nepali voice note transcribes in ~69 s. `large-v3-turbo` is ~7x slower there and not usable at 2 threads; `base` is fast but hallucinates on Nepali.
+- Model: `ggml-nepali-small-q5_1` (182 MB), a Nepali fine-tune of Whisper small (`Dragneel/whisper-small-nepali`, ggml build by `Anurag9817`). Zero-shot Whisper is unusable for Nepali (~95-116% WER even with large-v3); fine-tuning is what fixes it, not model size. On a clean FLEURS Nepali clip the fine-tune reproduces the reference almost exactly, where zero-shot small mangles it. The entrypoint downloads it into the `whisper_models` volume on first start. The 2 GB memory limit covers the model plus inference buffers.
 - Language: `-l auto`, so whisper.cpp detects the spoken language instead of defaulting to English
 - Endpoint: `--inference-path /v1/audio/transcriptions`, so it serves the OpenAI transcription path instead of `/inference`
 - Conversion: `--convert` lets it accept MP3/OGG/M4A as well as WAV
