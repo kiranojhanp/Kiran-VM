@@ -83,6 +83,8 @@ services:
     restart: "no"
     user: "0:0"
     network_mode: "none"
+    healthcheck:
+      disable: true
     security_opt:
       - no-new-privileges:true
     entrypoint: ["/bin/sh", "-c"]
