@@ -71,6 +71,9 @@
         "t": "eq",
         "v": "memos.memo.deleted",
         "vt": "str"
+      },
+      {
+        "t": "else"
       }
     ],
     "checkall": "false",
