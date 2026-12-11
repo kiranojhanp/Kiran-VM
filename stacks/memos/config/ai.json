@@ -14,7 +14,7 @@
         "transcription": {
           "providerId": "whisper",
           "model": "whisper-1",
-          "language": "en",
+          "language": "",
           "prompt": ""
         }
       }

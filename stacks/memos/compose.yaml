@@ -49,19 +49,22 @@ services:
     mem_limit: 2g
     memswap_limit: 2g
     pids_limit: 200
-    entrypoint: ["whisper-server"]
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      - "-m"
-      - "/app/models/ggml-base.en.bin"
-      - "--host"
-      - "0.0.0.0"
-      - "--port"
-      - "8080"
-      - "--convert"
-      - "--inference-path"
-      - "/v1/audio/transcriptions"
-      - "-t"
-      - "2"
+      - |
+        set -eu
+        if [ ! -s /models/ggml-large-v3-turbo-q5_0.bin ]; then
+          /app/models/download-ggml-model.sh large-v3-turbo-q5_0 /models
+        fi
+        exec whisper-server -m /models/ggml-large-v3-turbo-q5_0.bin \
+          --host 0.0.0.0 \
+          --port 8080 \
+          --convert \
+          --inference-path /v1/audio/transcriptions \
+          -l auto \
+          -t 2
+    volumes:
+      - whisper_models:/models
     networks:
       - shared
     healthcheck:
@@ -69,7 +72,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 600s
 
 networks:
   shared:
@@ -81,3 +84,4 @@ networks:
 
 volumes:
   memos_data:
+  whisper_models:

@@ -40,7 +40,8 @@ If you switch attachment storage to the local filesystem or S3 in the Memos admi
 The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a second service. It is **internal-only** — no Traefik labels, no hostname — and is reachable from other containers on `internal-network` at `http://whisper:8080`.
 
 - Image: `ghcr.io/ggml-org/whisper.cpp:main-arm64` (matches the OCI ARM VM)
-- Model: `base.en` (English, bundled in the image)
+- Model: `large-v3-turbo-q5_0`, multilingual (574 MB quantized). The image only bundles `base.en`, so the entrypoint downloads `ggml-large-v3-turbo-q5_0.bin` into the `whisper_models` volume on first start and reuses it afterwards. The 2 GB memory limit covers the model plus inference buffers.
+- Language: `-l auto`, so whisper.cpp detects the spoken language instead of defaulting to English
 - Endpoint: `--inference-path /v1/audio/transcriptions`, so it serves the OpenAI transcription path instead of `/inference`
 - Conversion: `--convert` lets it accept MP3/OGG/M4A as well as WAV
 - Threads: `-t 2`, leaving CPU for the rest of the VM
@@ -48,6 +49,8 @@ The stack also runs `whisper-server` from [whisper.cpp](https://github.com/ggml-
 ### Memos
 
 Memos 26.11.3 has built-in audio transcription through an OpenAI-compatible provider. `config/ai.json` is mounted at `/etc/memos/config` and declares the whisper.cpp provider plus the transcription capability. Memos applies it at startup, and the AI setting becomes read-only in the UI ("Managed by configuration").
+
+Leave `transcription.language` empty. Memos only sends the `language` form field when it is non-empty, and an empty value lets either side auto-detect. Setting it to `en` overrides `-l auto` for every request, which is why non-English recordings came back wrong even with a multilingual model.
 
 Because the provider is declared declaratively, Memos does not call `/v1/models`; that check only runs when a provider is saved through **Settings → AI**. whisper.cpp does not implement `/v1/models`, so edit the config file instead of adding the provider through the UI.
 
@@ -74,7 +77,7 @@ curl http://whisper:8080/v1/audio/transcriptions \
   -F response_format=json
 ```
 
-The default response is `{"text": "..."}`. Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To serve a multilingual model, mount a model file into the container and point `-m` at it.
+The default response is `{"text": "..."}`. Do not publish this service directly. `whisper-server` has no authentication and accepts file uploads. If remote access is needed, put it behind Cloudflare Access or an Authentik forward-auth middleware first. To change models, edit the `-m` path and the `download-ggml-model.sh` argument in `compose.yaml` (for example `small` or `large-v3-turbo-q5_0`); the filename must match the model name. Quantized variants (`-q5_0`, `-q8_0`) trade a little accuracy for much less memory.
 
 ## SSO (optional)
 
