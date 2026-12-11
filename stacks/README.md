@@ -62,6 +62,7 @@ When adding a new stack that needs PostgreSQL, see [DATABASE.md](DATABASE.md) fo
 - [Mealie](mealie/README.md)
 - [Media Stack](media-stack/README.md) (AIOMetadata + Poster Cache + Live Sports + ARVIO)
 - [Media Server](media-server/README.md) (Plex + Sonarr + Radarr + Decypharr)
+- [Memos](memos/README.md)
 - [Open WebUI](openwebui/README.md)
 - [Papra](papra/README.md)
 - [Uptime Kuma](uptime-kuma/README.md)

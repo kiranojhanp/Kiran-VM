@@ -95,6 +95,7 @@ postgres_databases_list:
   - actual
   - jobops
   - openclaw
+  - memos
 
 # ── OpenClaw ──────────────────────────────────────────────────────────────────
 openclaw_fqdn: "openclaw.{{ domain }}"
