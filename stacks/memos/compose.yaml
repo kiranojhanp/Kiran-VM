@@ -89,9 +89,11 @@ services:
     command:
       - |
         set -eu
-        if [ ! -f /data/flows.json ]; then
+        if [ ! -f /data/.memos-seeded ]; then
           cp /seed/flows.json /data/flows.json
           chown 1000:1000 /data/flows.json
+          touch /data/.memos-seeded
+          chown 1000:1000 /data/.memos-seeded
         fi
     volumes:
       - nodered_data:/data
