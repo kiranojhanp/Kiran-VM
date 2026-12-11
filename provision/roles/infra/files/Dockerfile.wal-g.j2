@@ -3,6 +3,9 @@ FROM postgres:17 AS base
 ENV DEBIAN_FRONTEND=noninteractive \
     WALG_VERSION={{ wal_g_version | default('3.0.1') }}
 
+# Pinning these breaks provisioning whenever Ubuntu removes a point release
+# from the archive; the image always builds from the current packages.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         wget \

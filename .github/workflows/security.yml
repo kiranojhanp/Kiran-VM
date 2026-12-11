@@ -5,10 +5,13 @@ on:
     branches: [main]
     paths:
       - 'stacks/**'
+      - 'provision/**'
   pull_request:
     branches: [main]
     paths:
       - 'stacks/**'
+      - 'provision/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
